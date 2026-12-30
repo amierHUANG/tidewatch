@@ -195,15 +195,7 @@ button:active{transform:translateY(.6cqw) scale(.98)}
 #home .brand{z-index:1}
 #home .choices #friend{border:1px solid #538db1;background:linear-gradient(#286080,#163954);color:#edfbff}
 #home .choices #friend svg{color:#ffdd8d}
-#home .choices .aux #pair,#home .choices .aux #lan{display:none}
-@media (hover:hover) and (pointer:fine) and (min-width:720px){
- #home .choices .aux #pair{display:inline-flex}
- .aux:before,.aux:after{display:none}
- #home .aux #manual:after{content:"";position:absolute;width:1px;height:5cqw;background:#46758b;left:50%}
- #home .choices .aux button{flex:1}
-}
-#home .choices .aux #lan,.haslan .aux #manual:after{display:none}
-#home.haslan .aux #manual{margin:auto}
+#home .choices .aux #lan{display:none}
 .deck,.deck button,.deck button *,.pad{touch-action:none;-webkit-touch-callout:none}
 .deck button *{pointer-events:none}
 .deck button.pressed{animation:signal .19s ease-out}
@@ -259,7 +251,7 @@ button:active{transform:translateY(.6cqw) scale(.98)}
 <div class="slow"><a href="">重新加载</a><span>或在浏览器中打开</span></div></div>
 <canvas id="art" width="900" height="1100"></canvas><div class="brand"><b>潮汐哨站</b><em>◆ TIDEWATCH ◆</em></div>
 <div class="stars"></div><button id="homeSound" aria-label="开启声音"></button>
-<div class="choices"><div class="motto"><span>双站争夺 · 48 秒</span><div id="levels" role="group" aria-label="单人难度"><button id="easy" aria-pressed="true">轻松</button><button id="std" aria-pressed="false">标准</button></div></div><button class="gold" id="solo">单人挑战</button><div class="row"><button id="learn">新手教程</button><button id="friend">好友对战</button></div><div class="row aux"><button id="manual">航海手册</button><button id="pair">同屏测试</button></div></div></div>
+<div class="choices"><div class="motto"><span>双站争夺 · 48 秒</span><div id="levels" role="group" aria-label="单人难度"><button id="easy" aria-pressed="true">轻松</button><button id="std" aria-pressed="false">标准</button></div></div><button class="gold" id="solo">单人挑战</button><div class="row"><button id="learn">新手教程</button><button id="friend">好友对战</button></div><div class="row aux"><button id="manual">航海手册</button></div></div></div>
 <div id="modal" hidden><div class="panel"></div></div></div>
 
 <script>
@@ -429,6 +421,7 @@ const modal=$('#modal'),panel=$('.panel');
 function dialog(title,html,buttons,badge='anchor'){modal.hidden=false;panel.scrollTop=0;panel.innerHTML='<div class="seal">'+icon(badge)+'</div><h2>'+title+'</h2>'+html+'<div class="row"></div>';for(let [txt,fn,main] of buttons){let b=document.createElement('button');b.textContent=txt;b.onclick=fn;if(main)b.className='gold';panel.lastElementChild.append(b)}}
 function hide(){modal.hidden=true}
 const icons={
+pending:'<path d="M3 9h4l5-5v16l-5-5H3zM16 8l6 4-6 4z" fill="currentColor" stroke-width="1.2"/>',
 sound:'<path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/>',
 silent:'<path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path d="m16 9 6 6m-6 0 6-6"/>',
 pause:'<path stroke-width="4" d="M8 6v12M16 6v12"/>',
@@ -449,13 +442,14 @@ let bgm=null,trackData,waiting=false,cue='port',syncAt=0,unlocked=false;
 try{sound=localStorage.getItem('tide.sound')!=='off'}catch{}
 function audioButtons(){
  for(const el of [$('#homeSound'),$('#mute')]){
- const enabled=sound;
- el.innerHTML=icon(enabled?'sound':'silent');
+ const enabled=sound&&ac?.state==='running';
+ const state=enabled?'sound':sound?'pending':'silent';
+ if(el.dataset.audio!==state){el.dataset.audio=state;el.innerHTML=icon(state)}
  el.setAttribute('aria-pressed',String(enabled));
  el.setAttribute('aria-label',enabled?'关闭声音':'开启声音');
  el.title=el.getAttribute('aria-label');
  el.onclick=()=>{
- sound=!sound;
+ sound=!enabled;
  try{localStorage.setItem('tide.sound',sound?'on':'off')}catch{}
  audioOn();audioButtons();if(!sound)cut();else tick(630)
  }
@@ -484,9 +478,12 @@ function playCue(next){
 function audioOn(){
  if(!sound)return;
  try{
- if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
- if(ac.state!=='running')ac.resume().catch(()=>{});
- if(!unlocked){unlocked=true;audioButtons()}
+ if(!ac){
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  ac.onstatechange=audioButtons
+ }
+ if(ac.state!=='running')ac.resume().then(audioButtons,()=>{});
+ unlocked=true;audioButtons();
  if(!trackData&&!waiting&&document.readyState!=='loading'&&$('#scoreData')){
  waiting=true;
  const bytes=Uint8Array.from(atob($('#scoreData').textContent.trim()),s=>s.charCodeAt(0));
@@ -510,11 +507,13 @@ audioButtons();
 function unlockMusic(e){
  if(!e.target.closest('#homeSound,#mute')&&sound&&(!unlocked||ac.state!=='running'))audioOn()
 }
-for(const t of ['pointerdown','touchend','keydown','click'])document.addEventListener(t,unlockMusic,true);
-document.addEventListener('DOMContentLoaded',()=>{if(unlocked&&sound)audioOn()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){cut();if(cue!=='port'&&cue!=='match')cue=null}else if(unlocked&&sound)audioOn()});
+for(const t of ['pointerdown','touchstart','touchend','keydown','click'])document.addEventListener(t,unlockMusic,true);
+function startPortAudio(){if(sound&&!document.hidden)audioOn()}
+document.addEventListener('DOMContentLoaded',startPortAudio,{once:true});
+document.addEventListener('WeixinJSBridgeReady',startPortAudio,{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){cut();if(cue!=='port'&&cue!=='match')cue=null}else startPortAudio()});
 window.addEventListener('pagehide',cut);
-window.addEventListener('pageshow',()=>{if(unlocked&&sound)audioOn()});
+window.addEventListener('pageshow',startPortAudio);
 
 function zero(){keys={};v=[[0,0],[0,0]];for(let d of decks){let h=d.querySelector('.pad i');if(h)h.style.transform='none'}}
 
@@ -695,7 +694,7 @@ dialog(learn?'训练暂停':'对局暂停',learn?'':'<p>青队　'+g.score[0]+'�
 function finish(){live=false;zero();let a=g.score,b=g.stats,win=a[0]===a[1]?-1:+(a[1]>a[0]),z=b.map(i=>5*i.bonus),n=a.map((v,i)=>v-z[i]);
 endScreen(win,a,b,n,z)}
 $('#stop').onclick=()=>{if(room){dialog('退出本局？','<p>对战仍在进行。退出会同时结束双方的对局。</p>',[['退出',leave],['继续',hide,1]]);zero()}else pause()};
-$('#solo').onclick=()=>begin('solo');$('#pair').onclick=()=>begin('pair');$('#friend').innerHTML=icon('pair')+'好友对战';$('#friend').onclick=()=>network();$('#manual').onclick=()=>guide();
+$('#solo').onclick=()=>begin('solo');$('#friend').innerHTML=icon('pair')+'好友对战';$('#friend').onclick=()=>network();$('#manual').onclick=()=>guide();
 onkeydown=e=>{if(e.code==='Escape'&&live&&!room)pause();if(!live||!modal.hidden)return;keys[e.code]=1;if(e.repeat)return;let i=['Digit1','Digit2','Digit3','KeyJ','KeyK','KeyL'].indexOf(e.code);if(i>=0&&(i<3||mode==='pair'))command(i<3?seat:1,i%3)};
 onkeyup=e=>keys[e.code]=0;onblur=()=>{zero();pause()};document.addEventListener('visibilitychange',()=>{if(document.hidden){zero();pause()}});document.oncontextmenu=e=>e.preventDefault();
 function frame(t){if(live&&!room){acc+=Math.max(0,Math.min(t-last,150));last=t;while(live&&acc>=1000/60&&g.t<2880){if(mode==='learn')trainTick();else if(mode==='solo'&&easyMode)E.step(g,[axis(0),patrol()]);else E.step(g,[axis(0),axis(1)],mode==='solo');acc-=1000/60}hud();if(g.t>=2880)finish()}requestAnimationFrame(frame)}
